@@ -1,61 +1,141 @@
-# Applying Topological Methods to Neural Networks for Musical Audio Analysis
+# Topology-Augmented Neural Networks for Music Genre Classification
 
-## Introduction
+This project investigates the integration of **topological data analysis (TDA)** and **deep learning** for musical audio classification. Specifically, it explores whether persistent homology can provide complementary structural information to features learned by conventional convolutional neural networks (CNNs).
 
-This project investigates the application of **persistent topology** to the analysis of musical audio signals, with the aim of extracting global structural information from audio representations that standard convolutional approaches may not readily capture.
+By computing persistent homology directly on two-dimensional log-mel spectrograms and incorporating the resulting persistence landscapes into a neural classifier, we investigate the contribution of multiscale topological features to music genre classification.
 
-By applying **persistent homology** to mel spectrograms, we analyse the topological properties of a signal across different filtration thresholds. This allows us to extract features such as connected components and holes, which describe the signal's structure at multiple scales.
+Preliminary experiments show improvements of **3.5 and 4.6 percentage points** in mean classification accuracy over a conventional CNN baseline on four-genre and six-genre classification tasks, respectively.
 
-The resulting topological information provides a stable and robust description of audio signals and forms the basis for its potential integration with convolutional neural networks.
+Developed as part of the *Applied Topology in Computer Science* course at the Faculty of Mathematics, University of Belgrade.
 
-## Audio Signal Transformation
+[Implementation and experiments](main.ipynb) | [Serbian version](README_srb.md)
 
-First, the audio recording is transformed into a log-mel spectrogram. A spectrogram is a two-dimensional representation of a signal in which the horizontal axis corresponds to time, the vertical axis to frequency, and colour intensity indicates signal energy.
+## Motivation and Relation to Previous Work
 
-This representation allows us to treat the audio signal as a matrix suitable for subsequent topological analysis.
+This project is inspired by [previous research on integrating persistent homology into neural networks for audio classification](https://arxiv.org/abs/1608.07373).
 
-## Spectrogram Filtration and Cubical Complexes
+The original approach computes persistence landscapes from one-dimensional CNN filter outputs, considering zero-dimensional homology (H₀).
 
-After computing the log-mel spectrogram, we define a filtration process to analyse the signal's topological structure at different levels.
+Rather than directly reproducing the original architecture, this project explores an alternative approach in which persistent homology is computed directly on two-dimensional log-mel spectrograms. This allows us to incorporate both:
 
-The spectrogram can be viewed as a discrete two-dimensional function on a pixel grid, where each pixel corresponds to a cell of a cubical complex with an associated intensity value.
+- **H₀:** connected components.
+- **H₁:** holes in the time–frequency representation.
 
-Introducing a threshold produces a sequence of spectrogram subsets:
+The objective is to investigate whether these topological descriptors provide useful complementary information to conventional convolutional features.
 
-- For each threshold, we consider the set of pixels whose values exceed that threshold.
-- As the threshold changes, the resulting filtration changes the topology of the space under consideration.
+## Methodology
 
-Throughout this process, we track two fundamental topological quantities:
+### 1. Audio Signal Representation
 
-- **β₀** — the number of connected components.
-- **β₁** — the number of holes.
+Audio recordings are transformed into log-mel spectrograms using Librosa.
 
-These quantities allow us to analyse the spectrogram's global structure across different filtration levels.
+A spectrogram represents the distribution of signal energy across time and frequency, allowing musical audio to be treated as a two-dimensional scalar field suitable for topological analysis.
 
-## Persistent Homology
+The spectrograms are computed using:
 
-Persistent homology tracks the evolution of topological features throughout a filtration. Rather than examining the structure at a single fixed threshold, we analyse how topological features appear and disappear as the threshold changes.
+- Sampling rate: 22,050 Hz.
+- FFT window size: 2,048 samples.
+- Hop length: 512 samples.
+- Number of mel frequency bins: 128.
 
-Each topological feature is characterised by:
+### 2. Filtration and Cubical Complexes
 
-- Its **birth**, when it first appears.
-- Its **death**, when it disappears.
+The spectrogram is represented as a cubical complex, with filtration values determined by pixel intensities.
 
-These birth–death pairs form a **persistence diagram**, which provides a compact summary of both short-lived and persistent structures in the signal.
+As the filtration threshold varies, connected components and holes appear, merge or disappear. Their evolution provides information about the structure of the spectrogram across multiple intensity levels.
 
-## Persistence Diagrams
+The notebook also includes an interactive filtration visualisation, illustrating how the Betti numbers β₀ and β₁ evolve throughout the process.
 
-A persistence diagram consists of points in two-dimensional space, with each point representing a topological feature.
+### 3. Persistent Homology
 
-- Features close to the diagonal correspond to short-lived structures (often associated with noise).
-- Features far from the diagonal correspond to more persistent structures.
+Persistent homology records the birth and death of topological features throughout the filtration.
 
-A persistence diagram therefore offers a compact, multiscale description of an audio signal's topological structure.
+The resulting persistence diagrams describe the evolution of connected components (H₀) and holes (H₁). Features with greater persistence represent structures that survive across a wider range of filtration thresholds.
 
-## Persistence Landscapes
+Persistent homology is computed using cubical complexes implemented in GUDHI.
 
-To use the information contained in persistence diagrams in machine-learning models, we must convert it into a vector representation.
+### 4. Persistence Landscapes
 
-In this project, we use **persistence landscapes**, which transform persistence diagrams into numerical vectors of fixed dimension. This representation makes it possible to integrate topological information directly into neural networks.
+Since persistence diagrams contain a variable number of birth–death pairs, they cannot be directly incorporated into conventional neural network layers.
 
-Persistent homology complements conventional convolutional features by capturing robust topological properties that are relatively insensitive to local perturbations. Combining CNN features with topological features therefore offers a complementary approach to representing audio signals for classification tasks.
+We transform the diagrams into persistence landscapes, obtaining fixed-dimensional numerical representations of the topological features.
+
+Intervals with infinite endpoints are excluded from this transformation.
+
+The resulting representations are used as additional inputs to the neural classifier.
+
+### 5. Topology-Augmented Neural Network
+
+Two neural network architectures are implemented in PyTorch:
+
+**Baseline CNN**
+
+A conventional convolutional neural network extracts features from the log-mel spectrogram and passes the resulting representation to a fully connected classifier.
+
+**Persistence-augmented CNN (PCNN)**
+
+The extended architecture contains two feature extraction branches:
+
+- A convolutional branch that learns features directly from the spectrogram.
+- A topological branch that projects persistence landscape representations into a lower-dimensional feature space.
+
+The resulting feature vectors are concatenated and passed to a fully connected classifier.
+
+This architecture allows the network to combine learned convolutional representations with explicitly computed multiscale topological descriptors.
+
+## Experimental Evaluation
+
+The models are evaluated on musical genre classification tasks involving four and six genres, with approximately 100 recordings per genre.
+
+The evaluation uses a stratified 70/30 training/test split. Both models are trained using the Adam optimiser and cross-entropy loss.
+
+To account for stochastic variation during training, each experiment is repeated five times.
+
+### Results
+
+Mean classification accuracy and standard deviation across five runs:
+
+| Classification task | Baseline CNN | PCNN | Improvement |
+|---|---:|---:|---:|
+| Four genres | 88.0 ± 1.94% | **91.5 ± 1.43%** | +3.5 pp |
+| Six genres | 72.8 ± 1.45% | **77.4 ± 2.50%** | +4.6 pp |
+
+The four-genre experiment uses pop, metal, country and classical music recordings.
+
+Although the conventional CNN occasionally performs better in individual runs, the topology-augmented architecture achieves higher mean accuracy in the reported experiments.
+
+### Discussion and Limitations
+
+These preliminary results suggest that persistence landscapes may capture structural information complementary to conventional convolutional features.
+
+The improvement is greater in the reported six-genre experiment, although further experiments would be required to establish whether this behaviour generalises to more challenging classification tasks.
+
+The relatively small dataset, limited number of experimental runs and differences in model capacity restrict the conclusions that can be drawn from these results.
+
+Potential directions for further investigation include:
+
+- Independent evaluation of H₀ and H₁ features.
+- Parameter-matched baseline architectures.
+- Alternative persistence diagram representations.
+- Jointly learned topological and convolutional features.
+- Evaluation on larger datasets and multiple data splits.
+
+## Implementation
+
+The complete implementation, mathematical visualisations, training procedure and experimental results are provided in [main.ipynb](main.ipynb).
+
+The project uses Python and the following main libraries:
+
+- PyTorch — neural network implementation and training.
+- GUDHI — persistent homology and persistence landscapes.
+- Librosa — audio processing.
+- NumPy and Pandas — numerical computations and data preparation.
+- SciPy and scikit-image — image processing and topological visualisation.
+- scikit-learn — dataset splitting.
+- Matplotlib — visualisation.
+
+## References
+
+- [Original research on persistent homology and neural networks for audio classification](https://arxiv.org/abs/1608.07373)
+- Bubenik, P. (2015). *Statistical Topological Data Analysis Using Persistence Landscapes*. Journal of Machine Learning Research, 16, 77–102.
+- [GUDHI documentation](https://gudhi.inria.fr/)
